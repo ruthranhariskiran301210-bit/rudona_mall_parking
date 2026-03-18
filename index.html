@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rudona Mall | Smart Parking</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital@0;1&family=Montserrat:wght@300;600&display=swap" rel="stylesheet">
+<style>
+:root {
+    --gold: #f1c40f;
+    --red: #e74c3c;
+    --green: rgba(46, 204, 113, 0.6);
+    --glass: rgba(255, 255, 255, 0.1);
+}
+body {
+    background: linear-gradient(rgba(0,0,0,0.8), rgba(0,0,0,0.8)),
+                url('https://images.unsplash.com/photo-1519501025264-65ba15a82390?auto=format&fit=crop&w=1000&q=80');
+    background-size: cover; background-position:center;
+    color:white; font-family:'Montserrat',sans-serif;
+    margin:0; display:flex; flex-direction:column;
+    align-items:center; min-height:100vh; padding:20px;
+}
+.glass-card { background: var(--glass); backdrop-filter: blur(15px);
+    border:1px solid rgba(255,255,255,0.2); border-radius:20px;
+    padding:25px; width:100%; max-width:400px; text-align:center; margin-bottom:20px;
+}
+header h1 { font-family:'Playfair Display', serif; letter-spacing:6px; margin:0; font-size:2rem;}
+header p { font-size:0.8rem; opacity:0.7; margin-top:5px;}
+.parking-grid { display:grid; grid-template-columns:repeat(2, auto); gap:20px; justify-content:center; margin:20px 0; }
+.spot { width:120px; padding:20px 0; font-size:1.8rem; border-radius:15px; text-align:center; cursor:pointer; font-weight:600; transition:all 0.3s ease; user-select:none;}
+.available { background: var(--green); color:white;}
+.reserved { background: rgba(241,196,15,0.4); color:var(--gold); border:1px solid var(--gold);}
+.parked { background: rgba(231,76,60,0.4); color:var(--red); cursor:not-allowed;}
+.legend { font-size:0.7rem; text-align:center; margin-bottom:20px;}
+.status-info { font-size:1rem; margin-top:10px; min-height:1.5rem; color:var(--gold);}
+footer { font-size:0.6rem; letter-spacing:2px; text-transform:uppercase; margin-top:20px; opacity:0.8; line-height:1.6; text-align:center;}
+</style>
+</head>
+<body>
+
+<div class="glass-card">
+    <header>
+        <h1>WELCOME</h1>
+        <p>to</p>
+        <h1>RUDONA MALL</h1>
+        <p>Reserve Your Parking Before Entering</p>
+    </header>
+</div>
+
+<div class="parking-grid" id="grid">
+    <div class="spot available" id="A1">A1</div>
+    <div class="spot available" id="B1">B1</div>
+    <div class="spot available" id="A2">A2</div>
+    <div class="spot available" id="B2">B2</div>
+    <div class="spot available" id="A3">A3</div>
+    <div class="spot available" id="B3">B3</div>
+</div>
+
+<div class="legend">
+    <span style="color: var(--red)">●</span> PARKED &nbsp;
+    <span style="color: var(--gold)">●</span> RESERVED &nbsp;
+    <span style="color: var(--green)">●</span> AVAILABLE
+</div>
+
+<div class="glass-card">
+    <div class="status-info" id="status-text">Select a spot to reserve</div>
+</div>
+
+<footer>
+    Enter your parking spot along with "#" when you're at the gate
+</footer>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-app.js";
+import { getDatabase, ref, onValue, set, remove } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-database.js";
+
+// --- Firebase config ---
+const firebaseConfig = {
+  apiKey: "AIzaSyC64bbupcZAaf4E_m_4tny4wak9VSKjTnI",
+  authDomain: "rudona-de7d7.firebaseapp.com",
+  databaseURL: "https://rudona-de7d7-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "rudona-de7d7",
+  storageBucket: "rudona-de7d7.firebasestorage.app",
+  messagingSenderId: "391999647914",
+  appId: "1:391999647914:web:b99062e093a179d538a0d3"
+};
+
+// Initialize Firebase
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+
+const RESERVE_DURATION = 120000; // 2 minutes
+const spots = ['A1','B1','A2','B2','A3','B3'];
+const timers = {};
+
+// Listen for all spot updates (status only)
+spots.forEach(id => {
+    const spotRef = ref(db, 'spots/' + id);
+    onValue(spotRef, snapshot => {
+        const data = snapshot.val();
+        const el = document.getElementById(id);
+        if(!data){
+            el.className = 'spot available';
+            if(timers[id]) clearInterval(timers[id]);
+        } else if(data.status === 'reserved'){
+            el.className = 'spot reserved';
+        } else if(data.status === 'parked'){
+            el.className = 'spot parked';
+            if(timers[id]) clearInterval(timers[id]);
+        }
+    });
+});
+
+// Timer visible only for the person who reserved
+function startTimer(id, ms){
+    if(timers[id]) clearInterval(timers[id]);
+    timers[id] = setInterval(()=>{
+        ms -= 1000;
+        if(ms <= 0){
+            clearInterval(timers[id]);
+            remove(ref(db, 'spots/' + id));
+            document.getElementById(id).className = 'spot available';
+            document.getElementById('status-text').innerText = `Reservation expired for ${id}`;
+        } else {
+            let mins = Math.floor(ms/60000);
+            let secs = Math.floor((ms%60000)/1000);
+            document.getElementById('status-text').innerText = `Reserved ${id} (${mins}:${secs<10?'0'+secs:secs})`;
+        }
+    },1000);
+}
+
+// Reserve spot (cannot manually mark as parked)
+spots.forEach(id => {
+    document.getElementById(id).addEventListener('click', () => {
+        const el = document.getElementById(id);
+        if(el.classList.contains('available')){
+            el.className = 'spot reserved';
+            document.getElementById('status-text').innerText = `Reserved ${id}`;
+            set(ref(db, 'spots/' + id), {status:'reserved', timestamp:Date.now()});
+            startTimer(id, RESERVE_DURATION);
+        }
+        // Reserved spot or parked spot: do nothing
+    });
+});
+</script>
+
+</body>
+</html>
